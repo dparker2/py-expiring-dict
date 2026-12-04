@@ -1,5 +1,24 @@
+import pytest
+
 from expiring_dict import ExpiringDict
-from time import sleep
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = _Clock()
+    monkeypatch.setattr("expiring_dict.expiringdict.time", clock)
+    return clock
 
 
 def test_init():
@@ -12,19 +31,27 @@ def test_no_ttl():
     assert len(d._ExpiringDict__keys) == 0
 
 
-def test_class_ttl():
+def test_class_ttl(clock):
     d = ExpiringDict(ttl=0.01, interval=0.005)
     d["key"] = "should be gone"
     assert len(d) == 1
-    sleep(0.02)
+    clock.advance(0.006)
+    d.flush()
+    assert len(d) == 1
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
 
 
-def test_set_ttl():
+def test_set_ttl(clock):
     d = ExpiringDict(interval=0.005)
     d.ttl("key", "expire", 0.01)
     assert len(d) == 1
-    sleep(0.02)
+    clock.advance(0.006)
+    d.flush()
+    assert len(d) == 1
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
 
 
@@ -44,48 +71,59 @@ def test_dict_ops():
     assert "one" in ed
 
 
-def test_class_ttl_twice():
+def test_class_ttl_twice(clock):
     d = ExpiringDict(ttl=0.01, interval=0.005)
     d["key"] = "should be gone"
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 1
-    sleep(0.02)
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
     d["key"] = "should be gone"
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 1
-    sleep(0.02)
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
 
 
-def test_class_reset_ttl_with_reinsert():
+def test_class_reset_ttl_with_reinsert(clock):
     d = ExpiringDict(ttl=0.01, interval=0.001)
     d["key"] = "should be reset"
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 1
     d["key"] = "should be reset"
-    sleep(0.006)
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 0
 
-    
-def test_class_ttl_reinsert_after_delete():
+
+def test_class_ttl_reinsert_after_delete(clock):
     d = ExpiringDict(ttl=0.01, interval=0.005)
     d["key"] = "should be gone"
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 1
     del d["key"]
     assert len(d) == 0
-    sleep(0.02)
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
     d["key"] = "should be gone"
     assert len(d) == 1
-    sleep(0.006)
+    clock.advance(0.006)
+    d.flush()
     assert len(d) == 1
-    sleep(0.02)
+    clock.advance(0.005)
+    d.flush()
     assert len(d) == 0
